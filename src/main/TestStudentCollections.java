@@ -1,11 +1,8 @@
 package main;
-
 import exception.DuplicateStudentException;
 import model.Student;
 import repository.InMemoryStudentRepository;
-
 public class TestStudentCollections {
-
     public static void main(String[] args) {
 
         InMemoryStudentRepository repository =

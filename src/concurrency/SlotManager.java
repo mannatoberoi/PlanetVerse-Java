@@ -1,14 +1,10 @@
 package concurrency;
-
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import model.Course;
 
 public class SlotManager {
-
-    private final ConcurrentHashMap<Integer, Semaphore> courseSlots =
-            new ConcurrentHashMap<>();
-
+    private final ConcurrentHashMap<Integer, Semaphore> courseSlots =new ConcurrentHashMap<>();
     // Register course
     public void registerCourse(Course course) {
         registerCourse(course, 0);

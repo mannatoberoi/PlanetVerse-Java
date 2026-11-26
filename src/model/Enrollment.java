@@ -1,10 +1,6 @@
-
 package model;
-
 import java.time.LocalDateTime;
-
 public class Enrollment {
-
     private int enrollmentId;
     private Student student;
     private Course course;
@@ -13,7 +9,6 @@ public class Enrollment {
 
     // Three-argument constructor
     public Enrollment(int enrollmentId, Student student, Course course) {
-
         this(
             enrollmentId,
             student,
@@ -24,13 +19,8 @@ public class Enrollment {
     }
 
     // Five-argument constructor
-    public Enrollment(
-            int enrollmentId,
-            Student student,
-            Course course,
-            LocalDateTime enrollmentDate,
-            EnrollmentStatus status) {
-
+    public Enrollment(int enrollmentId,Student student,Course course,LocalDateTime enrollmentDate,EnrollmentStatus status) 
+    {   
         this.enrollmentId = enrollmentId;
         this.student = student;
         this.course = course;
@@ -55,10 +45,7 @@ public class Enrollment {
     }
 
     public EnrollmentStatus getStatus() {
-        return status;
-    }
-
+        return status;}
+        
     public void setStatus(EnrollmentStatus status) {
-        this.status = status;
-    }
-}
+        this.status = status;}}
