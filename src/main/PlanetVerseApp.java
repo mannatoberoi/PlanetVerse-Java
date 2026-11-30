@@ -7,7 +7,6 @@ import model.Course;
 import model.Enrollment;
 import service.CourseService;
 import service.CourseReportService;
-import service.CsvStudentService;
 
 import java.util.List;
 import java.util.Scanner;
@@ -18,7 +17,6 @@ public class PlanetVerseApp {
     private static final StudentDAO studentDAO = new StudentDAO();
     private static final CourseService courseService = new CourseService();
     private static final CourseReportService reportService = new CourseReportService();
-    private static final CsvStudentService csvStudentService = new CsvStudentService();
 
     public static void main(String[] args) {
 
@@ -67,14 +65,6 @@ public class PlanetVerseApp {
                         break;
 
                     case 9:
-                        importStudentsCsv();
-                        break;
-
-                    case 10:
-                        exportStudentsCsv();
-                        break;
-
-                    case 11:
                         System.out.println("Exiting PlanetVerse...");
                         scanner.close();
                         return;
@@ -102,9 +92,7 @@ public class PlanetVerseApp {
         System.out.println("6. View All Enrollments");
         System.out.println("7. View Student Enrollments");
         System.out.println("8. Course Reports (Lambda & Stream API)");
-        System.out.println("9. Import Students from CSV");
-        System.out.println("10. Export Students to CSV");
-        System.out.println("11. Exit");
+        System.out.println("9. Exit");
         System.out.println("=========================");
     }
 
@@ -294,24 +282,6 @@ public class PlanetVerseApp {
         int courseId = readInt("Enter course ID for report: ");
 
         reportService.printCourseReport(courseId);
-    }
-
-    // Import CSV
-    private static void importStudentsCsv() {
-
-        System.out.print("Enter CSV file path: ");
-        String filePath = scanner.nextLine();
-
-        csvStudentService.importStudents(filePath);
-    }
-
-    // Export CSV
-    private static void exportStudentsCsv() {
-
-        System.out.print("Enter output CSV file path: ");
-        String filePath = scanner.nextLine();
-
-        csvStudentService.exportStudents(filePath);
     }
 
     // Read integer safely
