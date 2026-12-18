@@ -1,125 +1,38 @@
-
 package dao;
 
 import database.DBConnection;
 import model.Student;
-
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.ArrayList;
+import model.User;
+import java.sql.*;
 import java.util.List;
 
-public class StudentDAO {
-    // Delete student by ID
-public boolean deleteStudent(int userId) {
+/** Account data for student and organizer profiles, which share the same columns. */
+public final class StudentDAO {
+    private final DBConnection db;
+    public StudentDAO(DBConnection db) { this.db = db; }
 
-    String sql = "DELETE FROM students WHERE user_id = ?";
+    public record Credentials(byte[] salt, byte[] digest) {}
 
-    try (Connection con = DBConnection.getConnection()) {
-
-        if (con == null) return false;
-
-        PreparedStatement ps = con.prepareStatement(sql);
-        ps.setInt(1, userId);
-
-        return ps.executeUpdate() > 0;
-
-    } catch (SQLException e) {
-        System.out.println(e.getMessage());
-        return false;
-    }
-}
-
-    // Insert student
-    public boolean addStudent(Student student) {
-
-        String sql = "INSERT INTO students "
-                   + "(user_id, name, email, department, cgpa) "
-                   + "VALUES (?, ?, ?, ?, ?)";
-
-        try (Connection con = DBConnection.getConnection()) {
-
-            if (con == null) return false;
-
-            PreparedStatement ps = con.prepareStatement(sql);
-
-            ps.setInt(1, student.getUserId());
-            ps.setString(2, student.getName());
-            ps.setString(3, student.getEmail());
-            ps.setString(4, student.getDepartment());
-            ps.setDouble(5, student.getCgpa());
-
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            System.out.println(e.getMessage());
-            return false;
+    public Credentials credentials(boolean student, int id) throws SQLException {
+        String table = student ? "students" : "organizers";
+        try (PreparedStatement p = db.prepare("SELECT salt,digest FROM "+table+" WHERE id=?",id);
+             ResultSet r = p.executeQuery()) {
+            return r.next() ? new Credentials(r.getBytes(1), r.getBytes(2)) : null;
         }
     }
 
-    // Get student by ID
-    public Student getStudentById(int userId) {
-
-        String sql = "SELECT * FROM students WHERE user_id = ?";
-
-        try (Connection con = DBConnection.getConnection()) {
-
-            if (con == null) return null;
-
-            PreparedStatement ps = con.prepareStatement(sql);
-            ps.setInt(1, userId);
-
-            ResultSet rs = ps.executeQuery();
-
-            if (rs.next()) {
-
-                return new Student(
-                    rs.getInt("user_id"),
-                    rs.getString("name"),
-                    rs.getString("email"),
-                    rs.getString("department"),
-                    rs.getDouble("cgpa")
-                );
-            }
-
-        } catch (SQLException e) {
-            System.out.println(e.getMessage());
-        }
-
-        return null;
+    public void save(User user, byte[] salt, byte[] digest) throws SQLException {
+        String table = user instanceof Student ? "students" : "organizers";
+        db.update("INSERT INTO "+table+" (id,name,email,department,salt,digest) VALUES (?,?,?,?,?,?)",
+                user.id(),user.name(),user.email(),user.department(),salt,digest);
     }
 
-    // Get all students
-    public List<Student> getAllStudents() {
-
-        List<Student> students = new ArrayList<>();
-
-        String sql = "SELECT * FROM students";
-
-        try (Connection con = DBConnection.getConnection()) {
-
-            if (con == null) return students;
-
-            PreparedStatement ps = con.prepareStatement(sql);
-            ResultSet rs = ps.executeQuery();
-
-            while (rs.next()) {
-
-                students.add(new Student(
-                    rs.getInt("user_id"),
-                    rs.getString("name"),
-                    rs.getString("email"),
-                    rs.getString("department"),
-                    rs.getDouble("cgpa")
-                ));
-            }
-
-        } catch (SQLException e) {
-            System.out.println(e.getMessage());
-        }
-
-        return students;
+    public List<String> directory(boolean students) throws SQLException {
+        if (students) return db.rows("SELECT id,name,email,department FROM students ORDER BY id");
+        return db.rows("SELECT o.id,o.name,o.email,o.department,"
+                +"COALESCE(GROUP_CONCAT(CONCAT(e.id,' ',e.name,' (',a.duty,')') ORDER BY e.id SEPARATOR ', '),'Unassigned') "
+                +"FROM organizers o LEFT JOIN event_organizers a ON a.organizer_id=o.id "
+                +"LEFT JOIN events e ON e.id=a.event_id GROUP BY o.id ORDER BY o.id");
     }
+
 }

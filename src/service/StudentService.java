@@ -1,53 +1,38 @@
-
 package service;
 
 import dao.StudentDAO;
-import model.Student;
+import model.*;
+import java.security.SecureRandom;
+import java.sql.SQLException;
+import java.util.*;
 
-import java.util.List;
+public final class StudentService {
+    private final StudentDAO accounts;
+    private final boolean admin;
 
-public class StudentService {
-
-    private StudentDAO studentDAO;
-
-    public StudentService() {
-        studentDAO = new StudentDAO();
+    StudentService(StudentDAO accounts, boolean admin) {
+        this.accounts = accounts;
+        this.admin = admin;
     }
 
-    // Add student
-    public void addStudent(Student student) {
-
-        if (student == null) {
-            throw new IllegalArgumentException(
-                "Student cannot be null"
-            );
-        }
-
-        if (studentDAO.getStudentById(student.getUserId()) != null) {
-            throw new IllegalArgumentException(
-                "Student already exists"
-            );
-        }
-
-        if (!studentDAO.addStudent(student)) {
-            throw new IllegalStateException(
-                "Unable to save student in database"
-            );
-        }
+    private void requireAdmin() {
+        if (!admin) throw new IllegalArgumentException("Access denied.");
     }
 
-    // Find student by ID
-    public Student findStudentById(int userId) {
-        return studentDAO.getStudentById(userId);
+    public void account(boolean student, int id, String name, String email, String dept, char[] password)
+            throws SQLException {
+        try {
+            requireAdmin();
+            User user = student ? new Student(id,name,email,dept) : new Organizer(id,name,email,dept);
+            if (password.length == 0) throw new IllegalArgumentException("Enter a password.");
+            byte[] salt = new byte[16];
+            new SecureRandom().nextBytes(salt);
+            accounts.save(user, salt, AuthenticationService.hash(password,salt));
+        } finally { Arrays.fill(password,'\0'); }
     }
 
-    // Get all students
-    public List<Student> getAllStudents() {
-        return studentDAO.getAllStudents();
-    }
-
-    // Remove student
-    public boolean removeStudent(int userId) {
-        return studentDAO.deleteStudent(userId);
+    public List<String> directory(boolean students) throws SQLException {
+        requireAdmin();
+        return accounts.directory(students);
     }
 }

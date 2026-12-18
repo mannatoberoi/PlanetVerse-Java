@@ -5,14 +5,13 @@ import java.util.Queue;
 
 public class EnrollmentRequestQueue {
 
-    private final Queue<EnrollmentTask> tasks =
+    private final Queue<Runnable> tasks =
             new ArrayDeque<>();
 
     private boolean closed = false;
 
     // Add request to queue
-    public synchronized void put(EnrollmentTask task)
-            throws InterruptedException {
+    public synchronized void put(Runnable task) {
 
         if (task == null) {
             throw new IllegalArgumentException(
@@ -32,7 +31,7 @@ public class EnrollmentRequestQueue {
     }
 
     // Retrieve request from queue
-    public synchronized EnrollmentTask take()
+    public synchronized Runnable take()
             throws InterruptedException {
 
         while (tasks.isEmpty() && !closed) {
@@ -50,9 +49,5 @@ public class EnrollmentRequestQueue {
     public synchronized void close() {
         closed = true;
         notifyAll();
-    }
-
-    public synchronized int size() {
-        return tasks.size();
     }
 }
