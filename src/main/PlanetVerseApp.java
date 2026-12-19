@@ -33,7 +33,7 @@ public class PlanetVerseApp {
 
     private static boolean yes(String prompt) {
         while (true) {
-            String value=ask(prompt+" (Y/N)").toUpperCase(Locale.ENGLISH);
+            String value=ask(prompt+" (Y/N)").toUpperCase();
             if (value.equals("Y") || value.equals("YES")) return true;
             if (value.equals("N") || value.equals("NO")) return false;
         }
@@ -55,28 +55,37 @@ public class PlanetVerseApp {
             System.err.println("Run PlanetVerse in an interactive terminal, such as the VS Code integrated terminal.");
             return;
         }
-        try (EventThreadManager pipeline=new EventThreadManager();
-             AuthenticationService auth=new AuthenticationService(pipeline)) {
-            auth.setup();
-            while (true) {
-                try {
-                    System.out.println("\nPlanetVerse\n1. Admin\n2. Student\n3. Organizer\n0. Exit");
-                    int choice=number("Login");
-                    if (choice==0) return;
-                    if (choice<1 || choice>3) continue;
-                    Role role=Role.values()[choice-1];
-                    int id=role==Role.ADMIN ? 0 : number("ID");
-                    char[] secret = password();
-                    EventService app = auth.login(role, id, secret);
-                    session(app, role);
-                } catch (AuthenticationException e) {
-                    System.out.println(e.getMessage());
-                } catch (IllegalArgumentException | SQLException e) { error(e); }
+        try (EventThreadManager pipeline = new EventThreadManager()) {
+            AuthenticationService auth = new AuthenticationService(pipeline);
+            try {
+                auth.setup();
+                while (true) {
+                    try {
+                        System.out.println("\nPlanetVerse\n1. Admin\n2. Student\n3. Organizer\n0. Exit");
+                        int choice=number("Login");
+                        if (choice==0) return;
+                        if (choice<1 || choice>3) continue;
+                        Role role=Role.values()[choice-1];
+                        int id;
+                        if (role == Role.ADMIN) {
+                            id = 0;
+                        } else {
+                            id = number("ID");
+                        }
+                        char[] secret = password();
+                        EventService app = auth.login(role, id, secret);
+                        session(app, role);
+                    } catch (AuthenticationException e) {
+                        System.out.println(e.getMessage());
+                    } catch (IllegalArgumentException | SQLException e) { error(e); }
+                }
+            } finally {
+                auth.close();
             }
         } catch (NoSuchElementException end) {
             System.out.println("Session closed.");
         } catch (Exception e) {
-            System.err.println("Z1 startup failed. Run from project root and check MySQL and z1.sql.");
+            System.err.println("Z1 startup failed. Check MySQL credentials and ensure the database and tables exist.");
             error(e);
             System.exit(1);
         }
@@ -201,7 +210,7 @@ public class PlanetVerseApp {
         if (choice==3) show(app.staff(event));
         if (choice==4) {
             app.assign(event,number("Organizer ID"),ask("TECHNICAL\nLOGISTICS\nMARKETING\nVOLUNTEER\nRole")
-                    .toUpperCase(Locale.ENGLISH));
+                    .toUpperCase());
             System.out.println("Assigned.");
         }
         if (choice==1) {

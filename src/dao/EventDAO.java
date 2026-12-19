@@ -22,7 +22,7 @@ public final class EventDAO {
     }
 
     public String duty(int event,int organizer) throws SQLException {
-        return db.first("SELECT duty FROM event_organizers WHERE event_id=? AND organizer_id=?",event,organizer);
+        return db.firstRow("SELECT duty FROM event_organizers WHERE event_id=? AND organizer_id=?",event,organizer);
     }
 
     public void assign(int event,int organizer,String job) throws SQLException {
@@ -35,7 +35,7 @@ public final class EventDAO {
     }
 
     public int teamSize(int event, boolean lock) throws SQLException {
-        String size=db.first("SELECT team_size FROM events WHERE id=?"+(lock?" FOR UPDATE":""),event);
+        String size=db.firstRow("SELECT team_size FROM events WHERE id=?"+(lock?" FOR UPDATE":""),event);
         if (size.isEmpty()) throw new IllegalArgumentException("Unknown event.");
         return Integer.parseInt(size);
     }
@@ -53,7 +53,7 @@ public final class EventDAO {
     }
 
     public String preview(int event) throws SQLException {
-        String details=db.first(DETAILS+"FROM events e WHERE id=?",event);
+        String details=db.firstRow(DETAILS+"FROM events e WHERE id=?",event);
         if (details.isEmpty()) throw new IllegalArgumentException("Unknown event.");
         return details;
     }

@@ -22,7 +22,7 @@ public class Event {
         if (teamSize <= 0 || capacity <= 0 || capacity % teamSize != 0)
             throw new IllegalArgumentException("Capacity must be a positive multiple of team size.");
         Set<String> allowed = new LinkedHashSet<>();
-        for (String d : departments) allowed.add(d.trim().toUpperCase(Locale.ENGLISH));
+        for (String d : departments) allowed.add(d.trim().toUpperCase());
         if (allowed.isEmpty() || allowed.contains("") || (allowed.contains("ALL") && allowed.size() > 1))
             throw new IllegalArgumentException("Use ALL or a department list.");
         this.id = id;

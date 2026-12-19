@@ -35,25 +35,34 @@ Use a recent JDK, MySQL 8 and MySQL Connector/J in `lib/`. Set these environment
 
 | Variable | Purpose |
 |---|---|
-| `DB_USER`, `DB_PASSWORD` | MySQL credentials for schema setup and application queries |
+| `DB_USER`, `DB_PASSWORD` | MySQL credentials for application queries |
 | `PV_ADMIN_PASSWORD` | Admin console password |
-| `Z1_DB_URL` | Optional JDBC URL for a dedicated Z1 database |
+
+[PasswordUtil.java](docs/util/PasswordUtil.java) handles password hashing and verification. Include it when compiling the application.
 
 From the project root on macOS use the following commands.
 
 ```sh
-javac -encoding UTF-8 -cp "lib/*" -d out -sourcepath src src/main/*.java
+javac -encoding UTF-8 -cp "lib/*" -d out -sourcepath "src:docs" src/main/*.java
 java -cp "out:lib/*" main.PlanetVerseApp
 ```
 
 On Windows use these commands from the project root.
 
 ```bat
-javac -encoding UTF-8 -cp "lib/*" -d out -sourcepath src src\main\*.java
+javac -encoding UTF-8 -cp "lib/*" -d out -sourcepath "src;docs" src\main\*.java
 java -cp "out;lib/*" main.PlanetVerseApp
 ```
 
-At startup, Z1 reads [z1.sql](z1.sql) and creates missing tables. By default it connects to `planetverse_z1` on `localhost:3306` and creates the database if the MySQL account has permission. Run only the second command to restart an unchanged build.
+The app connects to `jdbc:mysql://localhost:3306/planetverse_z1`. If the tables already exist, skip database setup. For a new installation, run the following once in the MySQL client from the project root with an account that can create databases and tables.
+
+```sql
+CREATE DATABASE IF NOT EXISTS planetverse_z1;
+USE planetverse_z1;
+SOURCE z1.sql
+```
+
+Normal startup loads existing event IDs without executing [z1.sql](z1.sql). The application URL is set directly in `DBConnection.open()`. Only TestZ1 uses the `Z1_DB_URL` system property.
 
 ## From event creation to attendance
 
@@ -86,11 +95,10 @@ Java uses the first eight hexadecimal characters of a random UUID as the upperca
 
 ## Integration tests
 
-After compiling, run [TestZ1](src/main/TestZ1.java) in a separate PowerShell session. This creates a fresh local test database and leaves synthetic records there for inspection. Close that session afterward to keep the test URL separate from the normal CLI.
+After compiling, run [TestZ1](src/main/TestZ1.java) in PowerShell. The test creates a fresh local database, runs `z1.sql` there and leaves synthetic records for inspection. The MySQL account needs permission to create databases and tables.
 
 ```powershell
-$env:Z1_DB_URL="jdbc:mysql://localhost:3306/planetverse_z1_test_$([DateTime]::UtcNow.Ticks)?createDatabaseIfNotExist=true"
-java -cp "out;lib/*" main.TestZ1
+java "-DZ1_DB_URL=jdbc:mysql://localhost:3306/planetverse_z1_test_$([DateTime]::UtcNow.Ticks)?createDatabaseIfNotExist=true" -cp "out;lib/*" main.TestZ1
 ```
 
 The tests cover organizer permissions, eligibility, duplicate registrations, attendance corrections, cancellation and two teams competing for the last seats.

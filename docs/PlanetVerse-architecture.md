@@ -11,7 +11,7 @@
 
 ## One worker per event
 
-At startup, `AuthenticationService.setup()` initializes the schema through `DBConnection` and reads the event IDs through `EventDAO`. For each ID, `EventThreadManager` starts a named thread with its own FIFO queue. Admin creation starts a worker after the event commits. An event added from another CLI is picked up when accessed. Repeated calls for the same event reuse the existing worker.
+At startup, `AuthenticationService.setup()` reads the event IDs through `EventDAO`. For each ID, `EventThreadManager` starts a named thread with its own FIFO queue. Admin creation starts a worker after the event commits. An event added from another CLI is picked up when accessed. Repeated calls for the same event reuse the existing worker.
 
 ```mermaid
 flowchart TD

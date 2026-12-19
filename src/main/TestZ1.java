@@ -1,15 +1,21 @@
 package main;
 
+import database.DBConnection;
 import service.EventService;
 import service.AuthenticationService;
 import concurrency.EventThreadManager;
 import exception.AuthenticationException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.*;
 import java.time.LocalDate;
 import java.util.concurrent.*;
 import static service.AuthenticationService.Role.*;
 import static service.EventService.Action.*;
 
 public class TestZ1 {
+    private static String testUrl;
+
     interface Attempt { void run() throws Exception; }
 
     static void check(boolean ok) {
@@ -23,7 +29,7 @@ public class TestZ1 {
     }
 
     static boolean race(EventThreadManager pipeline,int id, String code, CyclicBarrier gate) throws Exception {
-        try (AuthenticationService db=new AuthenticationService(pipeline)) {
+        try (AuthenticationService db=new AuthenticationService(pipeline, DBConnection.open(testUrl))) {
             EventService member=db.login(STUDENT,id,"test-only".toCharArray());
             gate.await(10,TimeUnit.SECONDS);
             String result=member.register(20,JOIN,code);
@@ -77,7 +83,7 @@ public class TestZ1 {
 
     static void testLastSeat(EventService admin,EventThreadManager pipeline) throws Exception {
         ExecutorService pool=Executors.newFixedThreadPool(2);
-        try (AuthenticationService first=new AuthenticationService(pipeline); AuthenticationService second=new AuthenticationService(pipeline)) {
+        try (AuthenticationService first=new AuthenticationService(pipeline, DBConnection.open(testUrl)); AuthenticationService second=new AuthenticationService(pipeline, DBConnection.open(testUrl))) {
             EventService a=first.login(STUDENT,1,"test-only".toCharArray());
             EventService b=second.login(STUDENT,2,"test-only".toCharArray());
             for (int round=0; round<20; round++) {
@@ -109,10 +115,18 @@ public class TestZ1 {
     }
 
     public static void main(String[] args) throws Exception {
-        String url=System.getenv("Z1_DB_URL");
+        String url = System.getProperty("Z1_DB_URL");
         if (url==null || !url.matches("jdbc:mysql://localhost:3306/planetverse_z1_test_[0-9]+[?]createDatabaseIfNotExist=true"))
             throw new IllegalStateException("Use a new local test database as documented.");
-        try (EventThreadManager pipeline=new EventThreadManager(); AuthenticationService db=new AuthenticationService(pipeline)) {
+        testUrl = url;
+        // Only the isolated test database needs a fresh schema.
+        try (Connection connection = DriverManager.getConnection(url, System.getenv("DB_USER"), System.getenv("DB_PASSWORD"));
+             Statement statement = connection.createStatement()) {
+            for (String sql : Files.readString(Path.of("z1.sql")).split(";")) {
+                if (!sql.isBlank()) statement.execute(sql);
+            }
+        }
+        try (EventThreadManager pipeline=new EventThreadManager(); AuthenticationService db=new AuthenticationService(pipeline, DBConnection.open(testUrl))) {
             db.setup();
             EventService admin=db.login(ADMIN,0,System.getenv("PV_ADMIN_PASSWORD").toCharArray());
             check(admin.accounts().directory(true).isEmpty() && admin.accounts().directory(false).isEmpty());
@@ -142,7 +156,7 @@ public class TestZ1 {
             rejects(()->users[1].register(10,CREATE,"Wrong mode"));
             admin.create(20,"Code","Lab","Lab",LocalDate.now(),2,2,true,"ALL",6);
             testWorkers(pipeline);
-            try (EventThreadManager startup=new EventThreadManager(); AuthenticationService restarted=new AuthenticationService(startup)) {
+            try (EventThreadManager startup=new EventThreadManager(); AuthenticationService restarted=new AuthenticationService(startup, DBConnection.open(testUrl))) {
                 restarted.setup();
                 testWorkers(startup);
             }

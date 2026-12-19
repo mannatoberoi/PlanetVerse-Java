@@ -2,7 +2,6 @@ package service;
 
 import dao.StudentDAO;
 import model.*;
-import java.security.SecureRandom;
 import java.sql.SQLException;
 import java.util.*;
 
@@ -25,9 +24,7 @@ public final class StudentService {
             requireAdmin();
             User user = student ? new Student(id,name,email,dept) : new Organizer(id,name,email,dept);
             if (password.length == 0) throw new IllegalArgumentException("Enter a password.");
-            byte[] salt = new byte[16];
-            new SecureRandom().nextBytes(salt);
-            accounts.save(user, salt, AuthenticationService.hash(password,salt));
+            accounts.save(user, password);
         } finally { Arrays.fill(password,'\0'); }
     }
 

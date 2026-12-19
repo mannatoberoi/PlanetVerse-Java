@@ -1,7 +1,5 @@
 package model;
 
-import java.util.Locale;
-
 public abstract class User {
     private final int id;
     private final String name, email, department;
@@ -13,8 +11,8 @@ public abstract class User {
         if (department == null || department.isBlank()) throw new IllegalArgumentException("Enter a department.");
         this.id = id;
         this.name = name.trim();
-        this.email = email.trim().toLowerCase(Locale.ENGLISH);
-        this.department = department.trim().toUpperCase(Locale.ENGLISH);
+        this.email = email.trim().toLowerCase();
+        this.department = department.trim().toUpperCase();
     }
 
     public int id() { return id; }

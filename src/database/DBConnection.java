@@ -1,78 +1,112 @@
 package database;
 
-import java.nio.file.*;
 import java.sql.*;
 import java.util.*;
 
-public final class DBConnection implements AutoCloseable {
+public final class DBConnection {
     private final Connection db;
+    private final String url;
 
-    private DBConnection(Connection db) {
+    private DBConnection(Connection db, String url) {
         this.db = db;
+        this.url = url;
     }
 
     public static DBConnection open() throws SQLException {
-        String url = System.getenv().getOrDefault("Z1_DB_URL",
-                "jdbc:mysql://localhost:3306/planetverse_z1?createDatabaseIfNotExist=true");
-        Connection c = DriverManager.getConnection(url, System.getenv("DB_USER"), System.getenv("DB_PASSWORD"));
-        c.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
-        return new DBConnection(c);
+        String url = "jdbc:mysql://localhost:3306/planetverse_z1";
+        return open(url);
     }
 
-    public void setup() throws Exception {
-        try (Statement st = db.createStatement()) {
-            for (String sql : Files.readString(Path.of("z1.sql")).split(";"))
-                if (!sql.isBlank()) st.execute(sql);
+    // Workers must use the same database as the logged-in user.
+    public DBConnection openWorker() throws SQLException {
+        return open(url);
+    }
+
+    public static DBConnection open(String url) throws SQLException {
+        Connection c = DriverManager.getConnection(url, System.getenv("DB_USER"), System.getenv("DB_PASSWORD"));
+        try {
+            c.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+            return new DBConnection(c, url);
+        } catch (SQLException e) {
+            c.close();
+            throw e;
         }
     }
 
     public void close() throws SQLException { db.close(); }
 
-    public interface Work<T> { T run() throws SQLException; }
-    public <T> T transaction(Work<T> work) throws SQLException {
+    public void begin() throws SQLException {
         db.setAutoCommit(false);
-        try {
-            T result = work.run();
-            db.commit();
-            return result;
-        } catch (SQLException | RuntimeException ex) {
-            db.rollback();
-            throw ex;
-        } finally {
-            db.setAutoCommit(true);
+    }
+
+    public void commit() throws SQLException {
+        db.commit();
+        db.setAutoCommit(true);
+    }
+
+    public void rollback() throws SQLException {
+        db.rollback();
+        db.setAutoCommit(true);
+    }
+
+    public PreparedStatement prepare(String sql) throws SQLException {
+        return db.prepareStatement(sql);
+    }
+
+    private void bindValues(PreparedStatement statement, Object[] values) throws SQLException {
+        for (int i = 0; i < values.length; i++) {
+            // JDBC counts placeholders from 1, Java counts array positions from 0.
+            statement.setObject(i + 1, values[i]);
         }
     }
 
-    public PreparedStatement prepare(String sql, Object... args) throws SQLException {
-        PreparedStatement p = db.prepareStatement(sql);
-        for (int i=0; i<args.length; i++) p.setObject(i+1,args[i]);
-        return p;
+    public int update(String sql, Object... values) throws SQLException {
+        try (PreparedStatement statement = prepare(sql)) {
+            bindValues(statement, values);
+            return statement.executeUpdate();
+        }
     }
 
-    public int update(String sql, Object... args) throws SQLException {
-        try (PreparedStatement p = prepare(sql,args)) { return p.executeUpdate(); }
-    }
-
-    public List<String> rows(String sql, Object... args) throws SQLException {
+    public List<String> rows(String sql, Object... values) throws SQLException {
         List<String> result = new ArrayList<>();
-        try (PreparedStatement p = prepare(sql,args); ResultSet r = p.executeQuery()) {
-            int n = r.getMetaData().getColumnCount();
-            while (r.next()) {
-                StringJoiner row = new StringJoiner(" | ");
-                for (int i=1;i<=n;i++) row.add(Objects.toString(r.getString(i),"-"));
-                result.add(row.toString());
+        try (PreparedStatement statement = prepare(sql)) {
+            bindValues(statement, values);
+            try (ResultSet records = statement.executeQuery()) {
+                int columns = records.getMetaData().getColumnCount();
+                while (records.next()) {
+                    result.add(formatRow(records, columns));
+                }
             }
         }
         return result;
     }
 
-    public String first(String sql, Object... args) throws SQLException {
-        List<String> found = rows(sql,args);
-        return found.isEmpty() ? "" : found.get(0);
+    private String formatRow(ResultSet records, int columns) throws SQLException {
+        StringJoiner row = new StringJoiner(" | ");
+        for (int column = 1; column <= columns; column++) {
+            String value = records.getString(column);
+            if (value == null) {
+                value = "-";
+            }
+            row.add(value);
+        }
+        return row.toString();
     }
 
-    public int number(String sql, Object... args) throws SQLException {
-        return Integer.parseInt(first(sql,args));
+    public String firstRow(String sql, Object... values) throws SQLException {
+        try (PreparedStatement statement = prepare(sql)) {
+            bindValues(statement, values);
+            try (ResultSet records = statement.executeQuery()) {
+                if (!records.next()) {
+                    return "";
+                }
+                return formatRow(records, records.getMetaData().getColumnCount());
+            }
+        }
     }
 
+    public int number(String sql, Object... values) throws SQLException {
+        String value = firstRow(sql, values);
+        return Integer.parseInt(value);
+    }
 }

@@ -16,14 +16,14 @@ public final class RegistrationDAO {
                 +"IF(t.leader_id=p.id,'Leader',''),"+ATTENDANCE
                 +"FROM registrations r JOIN students p ON p.id=r.student_id LEFT JOIN teams t ON t.id=r.team_id "
                 +"WHERE r.event_id=? ORDER BY t.id,p.id",event);
-        report.add(db.first("SELECT CONCAT('Confirmed ',COUNT(*),' | Present ',COUNT(IF(attendance=1,1,NULL)),"
+        report.add(db.firstRow("SELECT CONCAT('Confirmed ',COUNT(*),' | Present ',COUNT(IF(attendance=1,1,NULL)),"
                 +"' | Absent ',COUNT(IF(attendance=0,1,NULL)),' | Not marked ',COUNT(*)-COUNT(attendance)) "
                 +"FROM registrations WHERE event_id=?",event));
         return report;
     }
 
     public String participant(int event,int student) throws SQLException {
-        String row=db.first("SELECT p.name,p.department,t.name,"+ATTENDANCE+"FROM registrations r "
+        String row=db.firstRow("SELECT p.name,p.department,t.name,"+ATTENDANCE+"FROM registrations r "
                 +"JOIN students p ON p.id=r.student_id LEFT JOIN teams t ON t.id=r.team_id WHERE r.event_id=? AND p.id=?",event,student);
         if (row.isEmpty()) throw new IllegalArgumentException("No confirmed registration.");
         return row;
@@ -49,12 +49,12 @@ public final class RegistrationDAO {
     }
 
     public boolean alreadyJoined(int event,int student) throws SQLException {
-        return !db.first("SELECT id FROM registrations WHERE event_id=? AND student_id=?",event,student).isEmpty()
-                || !db.first("SELECT team_id FROM team_members WHERE event_id=? AND student_id=?",event,student).isEmpty();
+        return !db.firstRow("SELECT id FROM registrations WHERE event_id=? AND student_id=?",event,student).isEmpty()
+                || !db.firstRow("SELECT team_id FROM team_members WHERE event_id=? AND student_id=?",event,student).isEmpty();
     }
 
     public boolean eligible(int event,int student) throws SQLException {
-        return !db.first("SELECT d.department FROM event_departments d JOIN students p ON p.id=? "
+        return !db.firstRow("SELECT d.department FROM event_departments d JOIN students p ON p.id=? "
                 +"WHERE d.event_id=? AND (d.department='ALL' OR d.department=p.department)",student,event).isEmpty();
     }
 
@@ -67,7 +67,7 @@ public final class RegistrationDAO {
     }
 
     public Integer teamId(int event,String code) throws SQLException {
-        String id=db.first("SELECT id FROM teams WHERE event_id=? AND code=?",event,code);
+        String id=db.firstRow("SELECT id FROM teams WHERE event_id=? AND code=?",event,code);
         return id.isEmpty() ? null : Integer.valueOf(id);
     }
 

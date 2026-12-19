@@ -42,10 +42,14 @@ public final class EventService {
         only(ADMIN);
         Event details=new Event(event,name,type,venue,date,capacity,size,dl,
                 new LinkedHashSet<>(Arrays.asList(departments.split(",",-1))),main);
-        db.transaction(()->{
+        db.begin();
+        try {
             events.insert(details);
-            return null;
-        });
+            db.commit();
+        } catch (SQLException | RuntimeException error) {
+            db.rollback();
+            throw error;
+        }
         if (pipeline!=null) pipeline.startEvent(event);
     }
 
@@ -103,7 +107,7 @@ public final class EventService {
 
     private String createTeam(int event,String name) throws SQLException {
         for (int attempt=1; ; attempt++) {
-            String code=UUID.randomUUID().toString().substring(0,8).toUpperCase(Locale.ENGLISH);
+            String code=UUID.randomUUID().toString().substring(0,8).toUpperCase();
             try {
                 registrations.createTeam(event,name,me,code);
                 return code;
@@ -124,20 +128,30 @@ public final class EventService {
     private record Formation(String message, Integer team) {}
 
     private Formation formTeam(int event,Action action,String input) throws SQLException {
-        return db.transaction(()->{
-            int size=events.teamSize(event,true);
-            String error=rejection(event,size);
-            if (error!=null) return new Formation(error,null);
-            String code=action==Action.CREATE ? createTeam(event,input) : input.trim().toUpperCase(Locale.ENGLISH);
-            Integer team=registrations.teamId(event,code);
-            if (team==null) return new Formation("Invalid team code for this event.",null);
-            int count=registrations.memberCount(event,team);
-            if (count>=size) return new Formation("Team already complete.",null);
-            // Release the database lock before waiting for the event worker.
-            if (count+1==size) return new Formation(null,team);
-            registrations.addMember(event,me,team);
-            return new Formation("Members "+(count+1)+"/"+size+" | No seats reserved | Code "+code,null);
-        });
+        db.begin();
+        try {
+            Formation result = prepareTeam(event, action, input);
+            db.commit();
+            return result;
+        } catch (SQLException | RuntimeException error) {
+            db.rollback();
+            throw error;
+        }
+    }
+
+    private Formation prepareTeam(int event, Action action, String input) throws SQLException {
+        int size=events.teamSize(event,true);
+        String error=rejection(event,size);
+        if (error!=null) return new Formation(error,null);
+        String code=action==Action.CREATE ? createTeam(event,input) : input.trim().toUpperCase();
+        Integer team=registrations.teamId(event,code);
+        if (team==null) return new Formation("Invalid team code for this event.",null);
+        int count=registrations.memberCount(event,team);
+        if (count>=size) return new Formation("Team already complete.",null);
+        // Release the database lock before waiting for the event worker.
+        if (count+1==size) return new Formation(null,team);
+        registrations.addMember(event,me,team);
+        return new Formation("Members "+(count+1)+"/"+size+" | No seats reserved | Code "+code,null);
     }
 
     public String register(int event,Action action,String input) throws SQLException {
@@ -157,52 +171,78 @@ public final class EventService {
         }
         if (pipeline==null) return registerDirect(event,team);
         return pipeline.processEvent(event,()->{
-            try (DBConnection worker=DBConnection.open()) {
+            DBConnection worker = db.openWorker();
+            try {
                 return new EventService(worker,role,me,null).registerDirect(event,team);
+            } finally {
+                worker.close();
             }
         });
     }
 
     private String registerDirect(int event,Integer team) throws SQLException {
-        return db.transaction(() -> {
-            int size=events.teamSize(event,true);
-            String error=rejection(event,size);
-            if (error!=null) return error;
-            if (team==null) {
-                registrations.registerStudent(event,me);
-                return "CONFIRMED";
-            }
-            int count=registrations.memberCount(event,team);
-            if (count!=size-1) return "Team membership changed. Check the team code.";
-            registrations.addMember(event,me,team);
-            int inserted=registrations.registerTeam(team);
-            require(inserted==size,"Team incomplete.");
-            return "CONFIRMED for all "+size+" members";
-        });
+        db.begin();
+        try {
+            String result = registerMembers(event, team);
+            db.commit();
+            return result;
+        } catch (SQLException | RuntimeException error) {
+            db.rollback();
+            throw error;
+        }
+    }
+
+    private String registerMembers(int event, Integer team) throws SQLException {
+        int size=events.teamSize(event,true);
+        String error=rejection(event,size);
+        if (error!=null) return error;
+        if (team==null) {
+            registrations.registerStudent(event,me);
+            return "CONFIRMED";
+        }
+        int count=registrations.memberCount(event,team);
+        if (count!=size-1) return "Team membership changed. Check the team code.";
+        registrations.addMember(event,me,team);
+        int inserted=registrations.registerTeam(team);
+        require(inserted==size,"Team incomplete.");
+        return "CONFIRMED for all "+size+" members";
     }
 
     public String cancel(int event) throws SQLException {
         only(STUDENT);
         eventSize(event);
         if (pipeline!=null) return pipeline.processEvent(event,()->{
-            try (DBConnection worker=DBConnection.open()) {
+            DBConnection worker = db.openWorker();
+            try {
                 return new EventService(worker,role,me,null).cancelDirect(event);
+            } finally {
+                worker.close();
             }
         });
         return cancelDirect(event);
     }
 
     private String cancelDirect(int event) throws SQLException {
-        return db.transaction(() -> {
-            int size=events.teamSize(event,true);
-            if (size==1) {
-                if (registrations.removeStudent(event,me)==0)
-                    return "No confirmed registration.";
-            } else {
-                // Only a confirmed member can dissolve their team. Cascades include attendance.
-                if (registrations.removeTeam(event,me)==0) return "No confirmed team.";
-            }
-            return "Cancelled. Seats released: "+size;
-        });
+        db.begin();
+        try {
+            String result = removeRegistration(event);
+            db.commit();
+            return result;
+        } catch (SQLException | RuntimeException error) {
+            db.rollback();
+            throw error;
+        }
+    }
+
+    private String removeRegistration(int event) throws SQLException {
+        int size=events.teamSize(event,true);
+        if (size==1) {
+            if (registrations.removeStudent(event,me)==0)
+                return "No confirmed registration.";
+        } else {
+            // Only a confirmed member can dissolve their team. Cascades include attendance.
+            if (registrations.removeTeam(event,me)==0) return "No confirmed team.";
+        }
+        return "Cancelled. Seats released: "+size;
     }
 }

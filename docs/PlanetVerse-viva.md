@@ -32,7 +32,7 @@ Use [README](../README.md) for setup. The lib folder contains the MySQL JDBC dri
 ## Startup and the two menus
 
 1. main creates one manager named pipeline. AuthenticationService receives that same manager and opens a database connection.
-2. auth.setup runs [z1.sql](../z1.sql) and loads the existing event IDs. Each ID gets a worker before login. An empty events table means zero event workers.
+2. auth.setup loads the existing event IDs. Each ID gets a worker before login. An empty events table means zero event workers.
 3. Login choice 2 selects Role.values()[1], which is STUDENT because enum order is ADMIN, STUDENT, ORGANIZER. Admin uses ID 0 and PV_ADMIN_PASSWORD. Students and organizers enter IDs. The service retrieves a salt and digest, hashes the supplied password using PBKDF2 and compares the result.
 4. Read the three login steps in main.
 
